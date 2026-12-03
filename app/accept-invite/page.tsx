@@ -9,7 +9,7 @@ import { Field } from "@/components/ui";
 
 function AcceptInvite() {
   const { acceptInvite } = useStore();
-  const token = useSearchParams().get("token") ?? "";
+  const token = useSearchParams()?.get("token") ?? "";
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(token ? null : "This invite link is missing its token. Ask your admin for a new link.");

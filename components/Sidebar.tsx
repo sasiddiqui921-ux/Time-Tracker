@@ -46,7 +46,7 @@ const groups = [
 ];
 
 export default function Sidebar({ open = false }: { open?: boolean }) {
-  const path = usePathname();
+  const path = usePathname() ?? "";
   const { me, workspace, timer, isAdmin, logout } = useStore();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 

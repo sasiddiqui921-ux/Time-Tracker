@@ -10,7 +10,7 @@ const PUBLIC = ["/login", "/register", "/accept-invite"];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const { status, notice } = useStore();
-  const path = usePathname();
+  const path = usePathname() ?? "";
   const router = useRouter();
   const isPublic = PUBLIC.some((p) => path.startsWith(p));
   const [menuOpen, setMenuOpen] = useState(false);

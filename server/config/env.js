@@ -1,12 +1,12 @@
 import "dotenv/config";
 
+/** Names of required settings that are not set (checked by server.js and the API handler). */
+export const missingEnv = [];
+
 function required(name) {
   const v = process.env[name];
-  if (!v) {
-    console.error(`\n[config] Missing required environment variable ${name}. Copy .env.example to .env and set it.\n`);
-    process.exit(1);
-  }
-  return v;
+  if (!v) missingEnv.push(name);
+  return v ?? "";
 }
 
 export const env = {
