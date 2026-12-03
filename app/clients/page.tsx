@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Plus, Search, Pencil, Building2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import type { Client } from "@/lib/types";
@@ -12,9 +12,10 @@ function ClientModal({ client, onClose }: { client?: Client; onClose: () => void
   const [f, setF] = useState<Omit<Client, "id">>(client ?? { name: "", email: "", currency: "USD", rate: 50 });
   const inUse = client ? projects.some((p) => p.clientId === client.id) : false;
 
-  function save() {
+  async function save() {
     if (!f.name.trim()) return;
-    if (client) update("clients", client.id, f); else add("clients", f);
+    const ok = client ? await update("clients", client.id, f) : Boolean(await add("clients", f));
+    if (!ok) return;
     onClose();
   }
   return (
@@ -22,7 +23,7 @@ function ClientModal({ client, onClose }: { client?: Client; onClose: () => void
       <>
         {client && (
           <button className="btn btn-danger" style={{ marginRight: "auto" }} disabled={inUse} title={inUse ? "Client has projects" : ""}
-            onClick={() => { remove("clients", [client.id]); onClose(); }}>Delete</button>
+            onClick={async () => { if (confirm(`Delete ${client.name}?`) && await remove("clients", [client.id])) onClose(); }}>Delete</button>
         )}
         <button className="btn" onClick={onClose}>Cancel</button>
         <button className="btn btn-primary" onClick={save} disabled={!f.name.trim()}>Save</button>
@@ -43,22 +44,10 @@ function ClientModal({ client, onClose }: { client?: Client; onClose: () => void
 }
 
 export default function ClientsPage() {
-  const { clients, projects, entries } = useStore();
+  const { clients, projects } = useStore();
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Client | "new" | null>(null);
 
-  const stats = useMemo(() => {
-    const r: Record<string, { min: number; amount: number }> = {};
-    entries.forEach((e) => {
-      if (e.isBreak) return;
-      const p = projects.find((x) => x.id === e.projectId);
-      if (!p?.clientId) return;
-      const s = (r[p.clientId] ??= { min: 0, amount: 0 });
-      s.min += e.end - e.start;
-      if (e.billable) s.amount += ((e.end - e.start) / 60) * p.rate;
-    });
-    return r;
-  }, [entries, projects]);
 
   const list = clients.filter((c) => c.name.toLowerCase().includes(q.toLowerCase()));
 
@@ -74,7 +63,7 @@ export default function ClientsPage() {
       </div>
       <div className="card">
         <table className="table">
-          <thead><tr><th>Client</th><th>Projects</th><th>Currency</th><th className="num">Rate</th><th className="num">Tracked (last 4 weeks)</th><th className="num">Billable amount</th><th></th></tr></thead>
+          <thead><tr><th>Client</th><th>Projects</th><th>Currency</th><th className="num">Rate</th><th className="num">Tracked (all time)</th><th className="num">Billable amount</th><th></th></tr></thead>
           <tbody>
             {list.map((c) => {
               const ps = projects.filter((p) => p.clientId === c.id);
@@ -94,8 +83,8 @@ export default function ClientsPage() {
                   </td>
                   <td>{c.currency}</td>
                   <td className="num">{c.rate ? fmtMoney(c.rate, c.currency) + "/h" : "—"}</td>
-                  <td className="num">{fmtDuration(stats[c.id]?.min ?? 0)}</td>
-                  <td className="num">{fmtMoney(stats[c.id]?.amount ?? 0, c.currency)}</td>
+                  <td className="num">{fmtDuration(c.trackedMin ?? 0)}</td>
+                  <td className="num">{fmtMoney(c.billableAmount ?? 0, c.currency)}</td>
                   <td><button className="icon-btn" title="Edit" onClick={() => setEditing(c)}><Pencil size={15} /></button></td>
                 </tr>
               );

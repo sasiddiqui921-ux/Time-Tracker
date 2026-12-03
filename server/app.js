@@ -7,6 +7,7 @@ import mongoose from "mongoose";
 import { env, isProd } from "./config/env.js";
 import { requireAuth } from "./middleware/auth.js";
 import { errorHandler, notFound } from "./middleware/error.js";
+import { ApiError } from "./utils/ApiError.js";
 import authRoutes from "./routes/auth.routes.js";
 import workspaceRoutes from "./routes/workspace.routes.js";
 import membersRoutes from "./routes/members.routes.js";
@@ -34,11 +35,14 @@ export function createApiRouter() {
     const origin = req.header("Origin");
     const self = `${req.protocol}://${req.get("host")}`;
     const allowed = !origin || origin === self || env.clientUrls.includes(origin);
-    cb(allowed ? null : new Error(`Origin ${origin} not allowed by CORS`), { origin: allowed, credentials: true });
+    cb(allowed ? null : ApiError.forbidden(`Origin ${origin} is not allowed`), { origin: allowed, credentials: true });
   }));
   api.use(express.json({ limit: "1mb" }));
   api.use(morgan(isProd ? "combined" : "dev"));
-  api.use(rateLimit({ windowMs: 60 * 1000, limit: 300, standardHeaders: "draft-7", legacyHeaders: false }));
+  api.use(rateLimit({
+    windowMs: 60 * 1000, limit: 300, standardHeaders: "draft-7", legacyHeaders: false,
+    message: { error: { message: "Too many requests. Please slow down and try again in a minute." } },
+  }));
 
   api.get("/health", (_req, res) => {
     res.json({ status: "ok", db: mongoose.connection.readyState === 1 ? "connected" : "disconnected", time: new Date().toISOString() });

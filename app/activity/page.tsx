@@ -3,10 +3,9 @@
 import { Fragment, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { activitySlots, appUsage } from "@/lib/data";
 import { SERIES, addDays, fmtClock, fmtDateLong, fmtDuration, fmtWeekday, startOfWeek, todayISO } from "@/lib/utils";
 import Timeline from "@/components/Timeline";
-import { HBars, Ring } from "@/components/charts";
+import { Ring } from "@/components/charts";
 import { Avatar, Tile } from "@/components/ui";
 
 // sequential blue ramp, light -> dark
@@ -14,13 +13,19 @@ const RAMP = ["#eef2f8", "#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", 
 const level = (v: number) => (v <= 0 ? RAMP[0] : RAMP[Math.min(6, 1 + Math.floor(v / 17))]);
 
 export default function ActivityPage() {
-  const { entries, members, currentUserId, memberById } = useStore();
+  const { entries, members, teams, currentUserId, memberById, isAdmin, ensureEntriesFrom, workspace } = useStore();
+  // Admins see everyone; managers see the teams they manage; everyone sees themself.
+  const managed = isAdmin ? teams : teams.filter((t) => t.managerId === currentUserId);
+  const visibleIds = new Set([currentUserId, ...managed.flatMap((t) => t.memberIds)]);
+  const people = members.filter((m) => m.status !== "invited" && (isAdmin || visibleIds.has(m.id)));
+  const goTo = (d: string) => { setDate(d); ensureEntriesFrom(d); };
   const [memberId, setMemberId] = useState(currentUserId);
   const [date, setDate] = useState(todayISO());
   const [hover, setHover] = useState<number | null>(null);
 
   const day = useMemo(() => entries.filter((e) => e.memberId === memberId && e.date === date), [entries, memberId, date]);
-  const slots = day.flatMap(activitySlots);
+  const slots = day.filter((e) => !e.isBreak).flatMap((e) => e.activity ?? []);
+  const hasData = slots.length > 0;
   const avg = slots.length ? slots.reduce((s, x) => s + x.level, 0) / slots.length : 0;
   const worked = day.filter((e) => !e.isBreak).reduce((s, e) => s + e.end - e.start, 0);
   const active = slots.reduce((s, x) => s + (x.level / 100) * 10, 0);
@@ -32,10 +37,10 @@ export default function ActivityPage() {
 
   const weekStart = startOfWeek(date);
   const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
-  const heat = members.filter((m) => m.active).map((m) => ({
+  const heat = people.filter((m) => m.active).map((m) => ({
     m,
     vals: week.map((d) => {
-      const s = entries.filter((e) => e.memberId === m.id && e.date === d).flatMap(activitySlots);
+      const s = entries.filter((e) => e.memberId === m.id && e.date === d && !e.isBreak).flatMap((e) => e.activity ?? []);
       return s.length ? Math.round(s.reduce((a, x) => a + x.level, 0) / s.length) : 0;
     }),
   }));
@@ -45,23 +50,23 @@ export default function ActivityPage() {
       <div className="page-head">
         <h1>Activity</h1>
         <select className="select" style={{ width: 200 }} value={memberId} onChange={(e) => setMemberId(e.target.value)}>
-          {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          {people.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
         </select>
         <div className="spacer" />
         <div className="date-nav" style={{ fontSize: 16 }}>
           <span className="label">{date === todayISO() ? "Today" : fmtDateLong(date)}</span>
-          <button className="icon-btn" onClick={() => setDate(addDays(date, -1))} aria-label="Previous day"><ChevronLeft size={20} /></button>
-          <button className="icon-btn" onClick={() => setDate(addDays(date, 1))} disabled={date >= todayISO()} aria-label="Next day"><ChevronRight size={20} /></button>
+          <button className="icon-btn" onClick={() => goTo(addDays(date, -1))} aria-label="Previous day"><ChevronLeft size={20} /></button>
+          <button className="icon-btn" onClick={() => goTo(addDays(date, 1))} disabled={date >= todayISO()} aria-label="Next day"><ChevronRight size={20} /></button>
         </div>
       </div>
 
       <div className="grid grid-4" style={{ marginBottom: 16 }}>
         <div className="card card-pad" style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <Ring value={avg / 100} label="Average activity" />
-          <div><div className="stat-label">Average activity</div><div className="subtle" style={{ fontSize: 12 }}>keyboard & mouse</div></div>
+          {hasData ? <Ring value={avg / 100} label="Average activity" /> : <div className="stat-value muted" style={{ width: 96, textAlign: "center" }}>—</div>}
+          <div><div className="stat-label">Average activity</div><div className="subtle" style={{ fontSize: 12 }}>{hasData ? "keyboard & mouse" : "no activity recorded"}</div></div>
         </div>
         <Tile label="Tracked time" value={fmtDuration(worked)} />
-        <Tile label="Active time" value={fmtDuration(active)} sub="estimated from activity level" />
+        <Tile label="Active time" value={hasData ? fmtDuration(active) : "—"} sub="estimated from activity level" />
         <Tile label="Entries" value={day.filter((e) => !e.isBreak).length} />
       </div>
 
@@ -70,7 +75,13 @@ export default function ActivityPage() {
         <Timeline entries={day} />
       </div>
 
-      <div className="grid grid-2" style={{ marginBottom: 16 }}>
+      {!hasData && (
+        <div className="card card-pad muted" style={{ marginBottom: 16, fontSize: 13 }}>
+          No activity levels were recorded for this day. Activity is sent by a desktop tracker to
+          <code> POST /api/time-entries/:id/activity</code>{workspace.trackActivity ? "" : " (activity tracking is turned off in Settings)"}.
+        </div>
+      )}
+      <div style={{ marginBottom: 16 }}>
         <div className="card">
           <div className="card-head"><h2>Activity by hour</h2><span className="muted" style={{ fontSize: 12 }}>avg. % per hour</span></div>
           <div className="card-pad">
@@ -90,15 +101,6 @@ export default function ActivityPage() {
               </div>
               <div className="chart-xlabels">{hours.map((x) => <div key={x.h}>{x.h}</div>)}</div>
             </div>
-          </div>
-        </div>
-        <div className="card">
-          <div className="card-head"><h2>Apps & websites</h2><span className="muted" style={{ fontSize: 12 }}>share of tracked time</span></div>
-          <div className="card-pad">
-            <HBars rows={appUsage.map((a) => ({
-              label: <span>{a.name} <span className="muted" style={{ fontSize: 12 }}>· {a.category}</span></span>,
-              value: (a.share / 100) * worked, color: SERIES[0], extra: `${a.share}%`,
-            }))} />
           </div>
         </div>
       </div>

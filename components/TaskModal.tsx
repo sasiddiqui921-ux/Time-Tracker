@@ -7,7 +7,7 @@ import { addDays, todayISO } from "@/lib/utils";
 import { Field, Modal } from "./ui";
 
 export default function TaskModal({ task, onClose }: { task?: Task; onClose: () => void }) {
-  const { projects, members, tags, tasks, add, update, remove, currentUserId } = useStore();
+  const { projects, members, tags, add, update, remove, currentUserId, isManager } = useStore();
   const [title, setTitle] = useState(task?.title ?? "");
   const [projectId, setProjectId] = useState(task?.projectId ?? projects.find((p) => !p.archived)?.id ?? "");
   const [assigneeId, setAssigneeId] = useState(task?.assigneeId ?? currentUserId);
@@ -17,18 +17,25 @@ export default function TaskModal({ task, onClose }: { task?: Task; onClose: () 
   const [tagIds, setTagIds] = useState<string[]>(task?.tagIds ?? []);
   const [description, setDescription] = useState(task?.description ?? "");
 
-  function save() {
-    if (!title.trim()) return;
-    const data = {
-      title: title.trim(), projectId, assigneeId, status, dueDate,
-      estimateMin: Math.round((parseFloat(estimateH) || 0) * 60), tagIds, description,
-    };
-    if (task) update("tasks", task.id, data);
-    else {
-      const maxNum = Math.max(...tasks.map((t) => Number(t.key.split("-")[1]) || 0), 1400);
-      add("tasks", { ...data, key: `TSAC-${maxNum + 1}` });
-    }
-    onClose();
+  const [busy, setBusy] = useState(false);
+  // Regular users may only change status, estimate, tags and description of existing tasks.
+  const limited = Boolean(task) && !isManager;
+
+  async function save() {
+    if (!title.trim() || !projectId) return;
+    const estimateMin = Math.round((parseFloat(estimateH) || 0) * 60);
+    const data = limited
+      ? { status, estimateMin, tagIds, description }
+      : { title: title.trim(), projectId, assigneeId, status, dueDate, estimateMin, tagIds, description };
+    setBusy(true);
+    const ok = task ? await update("tasks", task.id, data) : Boolean(await add("tasks", data)); // key is assigned by the server
+    setBusy(false);
+    if (ok) onClose();
+  }
+
+  async function del() {
+    if (!task || !confirm(`Delete ${task.key}? Time tracked on it is kept, without the task link.`)) return;
+    if (await remove("tasks", [task.id])) onClose();
   }
 
   return (
@@ -37,23 +44,25 @@ export default function TaskModal({ task, onClose }: { task?: Task; onClose: () 
       onClose={onClose}
       footer={
         <>
-          {task && <button className="btn btn-danger" style={{ marginRight: "auto" }} onClick={() => { remove("tasks", [task.id]); onClose(); }}>Delete</button>}
+          {task && isManager && <button className="btn btn-danger" style={{ marginRight: "auto" }} onClick={del}>Delete</button>}
           <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" onClick={save} disabled={!title.trim()}>{task ? "Save" : "Create task"}</button>
+          <button className="btn btn-primary" onClick={save} disabled={!title.trim() || !projectId || busy}>{busy ? "Saving…" : task ? "Save" : "Create task"}</button>
         </>
       }
     >
       <div className="form-grid">
         <Field label="Title" full>
-          <input className="input" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Design onboarding screens" />
+          <input className="input" autoFocus disabled={limited} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Design onboarding screens" />
         </Field>
         <Field label="Project">
-          <select className="select" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+          <select className="select" disabled={limited} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+            {!projectId && <option value="">Create a project first</option>}
             {projects.filter((p) => !p.archived).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </Field>
         <Field label="Assignee">
-          <select className="select" value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
+          <select className="select" disabled={limited || !isManager} value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
+            <option value="">Unassigned</option>
             {members.filter((m) => m.active).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
         </Field>
@@ -63,7 +72,7 @@ export default function TaskModal({ task, onClose }: { task?: Task; onClose: () 
           </select>
         </Field>
         <Field label="Due date">
-          <input type="date" className="input" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          <input type="date" className="input" disabled={limited} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
         </Field>
         <Field label="Estimate (hours)">
           <input type="number" min="0" step="0.5" className="input" value={estimateH} onChange={(e) => setEstimateH(e.target.value)} />

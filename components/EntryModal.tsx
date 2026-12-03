@@ -35,21 +35,28 @@ export default function EntryModal({
     }
   }
 
-  function save() {
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
     if (!valid) return setError("End time must be after start time (HH:MM).");
     const data = {
       memberId, date, start: s!, end: e!,
-      taskId: taskId || null,
+      taskId: isBreak ? null : taskId || null,
       projectId: isBreak ? null : projectId || null,
       description: isBreak ? "Break" : description || "(no description)",
       tagIds: isBreak ? [] : tagIds,
       billable: isBreak ? false : billable,
       isBreak,
-      locked: entry?.locked ?? false,
     };
-    if (entry) update("entries", entry.id, data);
-    else add("entries", data);
-    onClose();
+    setBusy(true);
+    const ok = entry ? await update("entries", entry.id, data) : Boolean(await add("entries", data));
+    setBusy(false);
+    if (ok) onClose();
+  }
+
+  async function del() {
+    if (!entry || !confirm("Delete this time entry?")) return;
+    if (await remove("entries", [entry.id])) onClose();
   }
 
   return (
@@ -59,12 +66,12 @@ export default function EntryModal({
       footer={
         <>
           {entry && (
-            <button className="btn btn-danger" style={{ marginRight: "auto" }} onClick={() => { remove("entries", [entry.id]); onClose(); }}>
+            <button className="btn btn-danger" style={{ marginRight: "auto" }} onClick={del}>
               Delete
             </button>
           )}
           <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" onClick={save} disabled={!valid}>Save</button>
+          <button className="btn btn-primary" onClick={save} disabled={!valid || busy}>{busy ? "Saving…" : "Save"}</button>
         </>
       }
     >

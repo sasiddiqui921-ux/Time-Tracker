@@ -77,7 +77,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 1100px) { .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; } .sidebar { display: none; } .main { padding: 16px; } }
+@media (max-width: 760px) { .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; } .main { padding: 16px; } }
 
 .stats { display: flex; gap: 0; }
 .stat { padding-right: 24px; margin-right: 24px; border-right: 1px solid var(--border); }
@@ -260,3 +260,40 @@ table.table { width: 100%; border-collapse: collapse; }
 .tabs button.on { color: var(--primary); border-bottom-color: var(--primary); font-weight: 500; }
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #191919; color: #fff; padding: 10px 16px; border-radius: 8px; z-index: 60; font-size: 13px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+
+/* ---------- auth pages ---------- */
+.auth-wrap { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.auth-card { width: 100%; max-width: 400px; background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 32px; box-shadow: var(--shadow); }
+.auth-card h1 { font-size: 22px; margin: 16px 0 4px; }
+.auth-card form { display: flex; flex-direction: column; gap: 14px; margin-top: 20px; }
+.auth-card .btn { justify-content: center; height: 40px; }
+.auth-error { background: #fdeceb; color: var(--danger); padding: 10px 12px; border-radius: 6px; font-size: 13px; }
+.auth-foot { margin-top: 18px; font-size: 13px; color: var(--text-2); text-align: center; }
+.auth-foot a { color: var(--primary); }
+.invite-link { display: flex; gap: 8px; margin-top: 8px; }
+.invite-link input { font-family: ui-monospace, monospace; font-size: 12px; }
+
+/* ---------- phones: slide-in sidebar + wrapping rows ---------- */
+.mobile-bar { display: none; }
+.sidebar-backdrop { display: none; }
+@media (max-width: 760px) {
+  .shell { flex-direction: column; }
+  .mobile-bar {
+    display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 30;
+    background: var(--sidebar); border-bottom: 1px solid var(--border); padding: 8px 12px; font-weight: 700;
+  }
+  .sidebar {
+    position: fixed; left: 0; top: 0; z-index: 45; height: 100vh; width: 260px;
+    transform: translateX(-100%); transition: transform 0.2s ease; box-shadow: 0 0 24px rgba(0, 0, 0, 0.15);
+  }
+  .sidebar.open { transform: none; }
+  .sidebar-backdrop.open { display: block; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35); z-index: 40; }
+  .page-head h1 { font-size: 22px; }
+  .stat { padding-right: 14px; margin-right: 14px; }
+  .stat-value { font-size: 18px; }
+  .list-row { flex-wrap: wrap; row-gap: 4px; padding: 10px 16px; }
+  .list-row .grow { flex-basis: calc(100% - 40px); white-space: normal; }
+  .card { overflow-x: auto; }
+  .form-grid { grid-template-columns: 1fr; }
+  .search input { width: 100%; }
+}

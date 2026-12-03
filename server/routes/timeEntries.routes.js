@@ -19,7 +19,7 @@ const entryFields = {
   description: z.string().trim().max(500).optional(),
   task: nullableId,
   project: nullableId,
-  tags: z.array(objectId).optional(),
+  tags: z.array(objectId).max(50).optional(),
   billable: z.boolean().optional(),
   isBreak: z.boolean().optional(),
 };

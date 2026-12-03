@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
   Timer, LayoutGrid, ClipboardList, Users, BarChart3, Activity, Folder, Building2,
-  Settings, UserCircle2, Shirt, Tag, ChevronDown, ChevronRight, Clock3,
+  Settings, UserCircle2, Shirt, Tag, ChevronDown, ChevronRight, Clock3, LogOut,
 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { Avatar } from "./ui";
@@ -31,27 +31,27 @@ const groups = [
     title: "Manage",
     items: [
       { href: "/projects", label: "Projects", icon: Folder },
-      { href: "/clients", label: "Clients", icon: Building2 },
+      { href: "/clients", label: "Clients", icon: Building2, admin: true },
     ],
   },
   {
     title: "Workspace",
     items: [
       { href: "/settings", label: "Settings", icon: Settings },
-      { href: "/members", label: "Members", icon: UserCircle2 },
-      { href: "/teams", label: "Teams", icon: Shirt },
-      { href: "/tags", label: "Tags", icon: Tag },
+      { href: "/members", label: "Members", icon: UserCircle2, admin: true },
+      { href: "/teams", label: "Teams", icon: Shirt, admin: true },
+      { href: "/tags", label: "Tags", icon: Tag, admin: true },
     ],
   },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ open = false }: { open?: boolean }) {
   const path = usePathname();
-  const { me, workspace, timer } = useStore();
+  const { me, workspace, timer, isAdmin, logout } = useStore();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar ${open ? "open" : ""}`}>
       <div className="brand">
         <div className="brand-logo"><Clock3 size={16} /></div>
         TimeTrack
@@ -67,7 +67,7 @@ export default function Sidebar() {
               </button>
             )}
             {!isCollapsed &&
-              g.items.map((it) => {
+              g.items.filter((it) => isAdmin || !("admin" in it)).map((it) => {
                 const Icon = it.icon;
                 const active = path === it.href || path.startsWith(it.href + "/");
                 return (
@@ -85,8 +85,9 @@ export default function Sidebar() {
         <Avatar member={me} />
         <div className="meta">
           <div>{me.name}</div>
-          <small>{workspace.name}</small>
+          <small>{me.role} · {workspace.name}</small>
         </div>
+        <button className="icon-btn" style={{ marginLeft: "auto" }} onClick={logout} title="Log out" aria-label="Log out"><LogOut size={16} /></button>
       </div>
     </aside>
   );

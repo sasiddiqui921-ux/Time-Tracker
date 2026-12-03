@@ -16,7 +16,7 @@ const body = z.object({
   status: z.enum(TASK_STATUSES).default("Open"),
   dueDate: z.coerce.date().nullable().optional(),
   estimateMin: z.number().int().min(0).default(0),
-  tags: z.array(objectId).default([]),
+  tags: z.array(objectId).max(50).default([]),
 });
 
 async function load(req) {

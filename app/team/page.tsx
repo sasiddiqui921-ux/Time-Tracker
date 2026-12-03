@@ -3,18 +3,20 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
-import { teamLiveStatus } from "@/lib/data";
 import { addDays, fmtClock, fmtDuration, fmtWeekday, startOfWeek, todayISO } from "@/lib/utils";
 import { Avatar, Tile } from "@/components/ui";
 
 export default function TeamPage() {
-  const { members, teams, entries, timer, currentUserId, taskById, projectById } = useStore();
+  const { members, teams, entries, timer, liveTimers, currentUserId, taskById, projectById, isAdmin } = useStore();
   const [teamId, setTeamId] = useState("");
   const today = todayISO();
   const weekStart = startOfWeek(today);
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
-  const list = members.filter((m) => m.active && (!teamId || teams.find((t) => t.id === teamId)?.memberIds.includes(m.id)));
+  // Admins see everyone; managers see the teams they manage; everyone sees themself.
+  const myTeams = isAdmin ? teams : teams.filter((t) => t.managerId === currentUserId);
+  const visible = new Set([currentUserId, ...myTeams.flatMap((t) => t.memberIds)]);
+  const list = members.filter((m) => m.active && m.status !== "invited" && (isAdmin || visible.has(m.id)) && (!teamId || teams.find((t) => t.id === teamId)?.memberIds.includes(m.id)));
 
   const stats = useMemo(() => {
     const r: Record<string, { today: number; week: number; perDay: number[]; last?: (typeof entries)[number] }> = {};
@@ -32,12 +34,9 @@ export default function TeamPage() {
   }, [list, entries, today, weekStart, days]);
 
   function liveFor(id: string) {
-    if (id === currentUserId) return timer ? { taskTitle: timer.description, projectId: timer.projectId, since: new Date(timer.startedAt) } : null;
-    const s = teamLiveStatus[id];
-    if (!s) return null;
-    const t = taskById(s.taskId);
-    const since = new Date(); since.setHours(Math.floor(s.sinceMin / 60), s.sinceMin % 60, 0, 0);
-    return { taskTitle: t?.title ?? "", projectId: t?.projectId ?? null, since };
+    const t = id === currentUserId ? timer : liveTimers[id];
+    if (!t) return null;
+    return { taskTitle: t.description || taskById(t.taskId)?.title || "", projectId: t.projectId, since: new Date(t.startedAt) };
   }
 
   const working = list.filter((m) => liveFor(m.id)).length;
@@ -51,7 +50,7 @@ export default function TeamPage() {
         <div className="spacer" />
         <select className="select" style={{ width: 200 }} value={teamId} onChange={(e) => setTeamId(e.target.value)}>
           <option value="">All members</option>
-          {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          {myTeams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
       </div>
 

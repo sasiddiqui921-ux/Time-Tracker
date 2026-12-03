@@ -8,7 +8,10 @@ import { validate, hexColor } from "../middleware/validate.js";
 import { ApiError } from "../utils/ApiError.js";
 
 const router = Router();
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: "draft-7", legacyHeaders: false });
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: "draft-7", legacyHeaders: false,
+  message: { error: { message: "Too many attempts. Please wait 15 minutes and try again." } },
+});
 
 const password = z.string().min(8, "Password must be at least 8 characters").max(128);
 const email = z.string().trim().toLowerCase().email();

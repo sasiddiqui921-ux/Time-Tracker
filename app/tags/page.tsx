@@ -1,30 +1,22 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Plus, Trash2, Tag as TagIcon, Briefcase } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { fmtDuration } from "@/lib/utils";
 import { useToast } from "@/components/ui";
 
 export default function TagsPage() {
-  const { tags, entries, tasks, add, update, remove } = useStore();
+  const { tags, add, update, remove } = useStore();
   const [name, setName] = useState("");
   const [isWorkType, setIsWorkType] = useState(false);
   const toast = useToast();
 
-  const usage = useMemo(() => {
-    const r: Record<string, { min: number; tasks: number }> = {};
-    tags.forEach((t) => (r[t.id] = { min: 0, tasks: 0 }));
-    entries.forEach((e) => e.tagIds.forEach((id) => { if (r[id]) r[id].min += e.end - e.start; }));
-    tasks.forEach((t) => t.tagIds.forEach((id) => { if (r[id]) r[id].tasks++; }));
-    return r;
-  }, [tags, entries, tasks]);
-
-  function create() {
+  async function create() {
     const n = name.trim();
     if (!n) return;
     if (tags.some((t) => t.name.toLowerCase() === n.toLowerCase())) return toast.show("A tag with this name already exists");
-    add("tags", { name: n, isWorkType });
+    if (!(await add("tags", { name: n, isWorkType }))) return;
     setName("");
     toast.show(`${isWorkType ? "Work type" : "Tag"} "${n}" created`);
   }
@@ -43,13 +35,17 @@ export default function TagsPage() {
             {list.map((t) => (
               <tr key={t.id}>
                 <td>
-                  <input className="input" style={{ border: "1px solid transparent", height: 30, padding: "0 6px" }} value={t.name}
-                    onChange={(e) => update("tags", t.id, { name: e.target.value })} aria-label="Tag name" />
+                  {/* saved when the field loses focus or Enter is pressed */}
+                  <input key={`${t.id}-${t.name}`} className="input" style={{ border: "1px solid transparent", height: 30, padding: "0 6px" }} defaultValue={t.name}
+                    onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== t.name) update("tags", t.id, { name: v }); else e.target.value = t.name; }}
+                    onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} aria-label="Tag name" />
                 </td>
-                <td className="num">{usage[t.id]?.tasks ?? 0}</td>
-                <td className="num">{fmtDuration(usage[t.id]?.min ?? 0)}</td>
+                <td className="num">{t.taskCount ?? 0}</td>
+                <td className="num">{fmtDuration(t.trackedMin ?? 0)}</td>
                 <td style={{ width: 40 }}>
-                  <button className="icon-btn" title="Delete" onClick={() => { remove("tags", [t.id]); toast.show(`"${t.name}" deleted`); }}><Trash2 size={15} /></button>
+                  <button className="icon-btn" title="Delete" onClick={async () => {
+                    if (confirm(`Delete "${t.name}"? It will be removed from all tasks and time entries.`) && await remove("tags", [t.id])) toast.show(`"${t.name}" deleted`);
+                  }}><Trash2 size={15} /></button>
                 </td>
               </tr>
             ))}

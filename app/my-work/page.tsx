@@ -9,7 +9,7 @@ import { StackedBars } from "@/components/charts";
 import { Progress, StatusBadge, Tile, useToast } from "@/components/ui";
 
 export default function MyWorkPage() {
-  const { entries, tasks, projects, me, currentUserId, projectById, startTimer, stopTimer, timer } = useStore();
+  const { entries, tasks, projects, me, currentUserId, projectById, startTimer } = useStore();
   const toast = useToast();
   const today = todayISO();
   const weekStart = startOfWeek(today);
@@ -36,7 +36,7 @@ export default function MyWorkPage() {
   const series = [...weekProjects.map((p) => ({ key: p.id, name: p.name, color: p.color })),
     ...(week.some((e) => !e.projectId) ? [{ key: "none", name: "No project", color: "#9aa1aa" }] : [])];
 
-  const spentByTask = (id: string) => sum(mine.filter((e) => e.taskId === id));
+  const spentByTask = (id: string) => tasks.find((t) => t.id === id)?.trackedMin ?? 0; // all-time, from the API
   const hour = new Date().getHours();
   const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const diff = weekMin - sum(lastWeek);
@@ -105,9 +105,8 @@ export default function MyWorkPage() {
                   <td><Progress value={spent} max={t.estimateMin} /><div className="muted" style={{ fontSize: 11, marginTop: 4 }}>{fmtDuration(spent)} of {fmtDuration(t.estimateMin)}</div></td>
                   <td className="num">{fmtDuration(spent)}</td>
                   <td>
-                    <button className="icon-btn" title="Start timer" disabled={t.status === "Done"} onClick={() => {
-                      if (timer) stopTimer();
-                      startTimer({ description: t.title, taskId: t.id, projectId: t.projectId, tagIds: t.tagIds });
+                    <button className="icon-btn" title="Start timer" disabled={t.status === "Done"} onClick={async () => {
+                      if (!(await startTimer({ description: t.title, taskId: t.id, projectId: t.projectId, tagIds: t.tagIds }))) return;
                       toast.show(`Timer started: ${t.title}`);
                     }}>
                       <Play size={14} fill="currentColor" />

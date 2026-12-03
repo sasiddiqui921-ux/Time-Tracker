@@ -5,8 +5,8 @@ Express + MongoDB REST API served by the same server on the same port.
 
 ```
 Tmetric/
-├── app/  components/  lib/    Next.js 15 frontend (pages currently use dummy data in the browser)
-├── server/                    Express 5 API: config, models, routes, middleware, utils, seed
+├── app/  components/  lib/    Next.js 15 frontend (all data comes from the API)
+├── server/                    Express 5 API: config, models, routes, middleware, utils
 ├── server.js                  single entry point: /api/* -> Express, everything else -> Next.js
 ├── .env                       MONGODB_URI, JWT_SECRET, ... (not committed; see .env.example)
 └── package.json               one install, one set of scripts
@@ -17,7 +17,6 @@ Tmetric/
 ```bash
 npm install
 cp .env.example .env         # then fill in MONGODB_URI and JWT_SECRET
-npm run seed                 # optional: load demo data
 npm run dev                  # http://localhost:3000  (API at http://localhost:3000/api)
 ```
 
@@ -26,18 +25,13 @@ In development, page changes hot-reload; changes under `server/` restart the ser
 
 > Windows PowerShell: if `npm` is blocked by the execution policy, use `npm.cmd` instead.
 
-### Demo accounts (after `npm run seed`)
+### Getting started
 
-All use password `password123`.
-
-| Role    | Email                     |
-|---------|---------------------------|
-| Owner   | alex@timetrack.example    |
-| Admin   | priya@timetrack.example   |
-| Manager | daniel@timetrack.example  |
-| User    | sofia@timetrack.example   |
-
-Re-running the seed replaces only the demo workspace.
+1. Open http://localhost:3000 and choose **Create a workspace**. You become its Owner.
+2. Add clients, projects and tags, then invite your team from **Members**.
+   Inviting someone gives you a link to send them (there is no email service yet);
+   they open it, set a password and join.
+3. Everyone tracks time with the timer or by adding entries on the **Time** page.
 
 ## Roles
 
@@ -96,7 +90,7 @@ Dates in query strings are `YYYY-MM-DD` in the workspace timezone; timestamps in
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/tasks` | `?project&assignee=<id|me>&status&q`; includes `trackedMin` |
-| POST | `/tasks` | `{ title, project, assignee?, status?, dueDate?, estimateMin?, tags?, description? }` — key like `TSAC-1453` is generated |
+| POST | `/tasks` | `{ title, project, assignee?, status?, dueDate?, estimateMin?, tags?, description? }` — key like `TASK-12` is generated (prefix set in workspace settings) |
 | GET / PATCH | `/tasks/:id` | Users may change only status/description/estimate/tags of their tasks |
 | DELETE | `/tasks/:id` | Manager+ |
 

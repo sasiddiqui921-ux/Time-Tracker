@@ -10,16 +10,17 @@ import { Avatar, Field, Modal } from "@/components/ui";
 function TeamModal({ team, onClose }: { team?: Team; onClose: () => void }) {
   const { members, add, update, remove, currentUserId } = useStore();
   const [f, setF] = useState<Omit<Team, "id">>(team ?? { name: "", managerId: currentUserId, memberIds: [currentUserId] });
-  function save() {
+  async function save() {
     if (!f.name.trim()) return;
     const data = { ...f, memberIds: Array.from(new Set([...f.memberIds, f.managerId])) };
-    if (team) update("teams", team.id, data); else add("teams", data);
+    const ok = team ? await update("teams", team.id, data) : Boolean(await add("teams", data));
+    if (!ok) return;
     onClose();
   }
   return (
     <Modal title={team ? "Edit team" : "New team"} onClose={onClose} footer={
       <>
-        {team && <button className="btn btn-danger" style={{ marginRight: "auto" }} onClick={() => { remove("teams", [team.id]); onClose(); }}>Delete</button>}
+        {team && <button className="btn btn-danger" style={{ marginRight: "auto" }} onClick={async () => { if (confirm(`Delete ${team.name}?`) && await remove("teams", [team.id])) onClose(); }}>Delete</button>}
         <button className="btn" onClick={onClose}>Cancel</button>
         <button className="btn btn-primary" onClick={save} disabled={!f.name.trim()}>Save</button>
       </>

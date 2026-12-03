@@ -17,7 +17,7 @@ const body = z.object({
   rate: z.number().min(0).default(0),
   budgetHours: z.number().min(0).default(0),
   archived: z.boolean().default(false),
-  members: z.array(objectId).default([]),
+  members: z.array(objectId).max(1000).default([]),
 });
 
 const autoCode = (name) => name.split(/\s+/).map((w) => w[0]).join("").slice(0, 3).toUpperCase();

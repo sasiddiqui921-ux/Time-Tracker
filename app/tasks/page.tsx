@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Plus, Search, Play } from "lucide-react";
 import { useStore } from "@/lib/store";
 import type { Task, TaskStatus } from "@/lib/types";
@@ -11,7 +11,7 @@ import { Avatar, Progress, StatusBadge, useToast } from "@/components/ui";
 const STATUSES: TaskStatus[] = ["Open", "In Progress", "Done"];
 
 export default function TasksPage() {
-  const { tasks, projects, members, entries, projectById, memberById, tagById, update, startTimer, stopTimer, timer } = useStore();
+  const { tasks, projects, members, projectById, memberById, tagById, update, startTimer } = useStore();
   const [mode, setMode] = useState<"list" | "board">("list");
   const [q, setQ] = useState("");
   const [project, setProject] = useState("");
@@ -22,11 +22,6 @@ export default function TasksPage() {
   const [over, setOver] = useState<TaskStatus | null>(null);
   const toast = useToast();
 
-  const spent = useMemo(() => {
-    const m: Record<string, number> = {};
-    entries.forEach((e) => { if (e.taskId) m[e.taskId] = (m[e.taskId] ?? 0) + e.end - e.start; });
-    return m;
-  }, [entries]);
 
   const filtered = tasks.filter((t) =>
     (!q || `${t.key} ${t.title}`.toLowerCase().includes(q.toLowerCase())) &&
@@ -35,9 +30,8 @@ export default function TasksPage() {
     (!status || t.status === status),
   );
 
-  function start(t: Task) {
-    if (timer) stopTimer();
-    startTimer({ description: t.title, taskId: t.id, projectId: t.projectId, tagIds: t.tagIds });
+  async function start(t: Task) {
+    if (!(await startTimer({ description: t.title, taskId: t.id, projectId: t.projectId, tagIds: t.tagIds }))) return;
     toast.show(`Timer started: ${t.title}`);
   }
 
@@ -50,7 +44,7 @@ export default function TasksPage() {
           <button className={mode === "list" ? "on" : ""} onClick={() => setMode("list")}>List</button>
           <button className={mode === "board" ? "on" : ""} onClick={() => setMode("board")}>Board</button>
         </div>
-        <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={16} /> New task</button>
+        <button className="btn btn-primary" onClick={() => setEditing("new")} disabled={!projects.some((p) => !p.archived)} title={projects.some((p) => !p.archived) ? "" : "Create a project first"}><Plus size={16} /> New task</button>
       </div>
 
       <div className="toolbar" style={{ marginBottom: 16 }}>
@@ -98,8 +92,8 @@ export default function TasksPage() {
                     </td>
                     <td className="num" style={{ color: overdue ? "var(--danger)" : undefined }}>{fmtDateShort(t.dueDate)}{overdue && " ⚠"}</td>
                     <td>
-                      <Progress value={spent[t.id] ?? 0} max={t.estimateMin} />
-                      <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>{fmtDuration(spent[t.id] ?? 0)} / {fmtDuration(t.estimateMin)}</div>
+                      <Progress value={t.trackedMin ?? 0} max={t.estimateMin} />
+                      <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>{fmtDuration(t.trackedMin ?? 0)} / {fmtDuration(t.estimateMin)}</div>
                     </td>
                     <td onClick={(e) => e.stopPropagation()}>
                       <button className="icon-btn" title="Start timer" disabled={t.status === "Done"} onClick={() => start(t)}><Play size={14} fill="currentColor" /></button>
@@ -133,7 +127,7 @@ export default function TasksPage() {
                       <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
                         <span className="dot-sm" style={{ background: p?.color }} />
                         <span className="subtle" style={{ flex: 1 }}>{p?.name}</span>
-                        <span className="muted num">{fmtDuration(spent[t.id] ?? 0)}</span>
+                        <span className="muted num">{fmtDuration(t.trackedMin ?? 0)}</span>
                         <Avatar member={memberById(t.assigneeId)} />
                       </div>
                     </div>

@@ -1,6 +1,5 @@
 "use client";
 
-import { activitySlots } from "@/lib/data";
 import type { TimeEntry } from "@/lib/types";
 import { fmtClock, fmtDuration } from "@/lib/utils";
 import { useStore } from "@/lib/store";
@@ -25,7 +24,7 @@ export default function Timeline({ entries, onSelect }: { entries: TimeEntry[]; 
     <div className="timeline">
       <div className="timeline-bars">
         {work.flatMap((e) =>
-          activitySlots(e).map((s) => (
+          (e.activity ?? []).map((s) => (
             <div
               key={`${e.id}-${s.start}`}
               className="timeline-bar"

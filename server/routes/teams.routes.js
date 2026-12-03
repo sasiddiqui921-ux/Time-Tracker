@@ -11,7 +11,7 @@ const router = Router();
 const body = z.object({
   name: z.string().trim().min(1).max(80),
   manager: objectId,
-  members: z.array(objectId).default([]),
+  members: z.array(objectId).max(1000).default([]),
 });
 
 async function load(req) {

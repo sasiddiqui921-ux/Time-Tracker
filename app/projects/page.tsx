@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Plus, Search, Archive, ArchiveRestore, Pencil } from "lucide-react";
 import { useStore } from "@/lib/store";
 import type { Project } from "@/lib/types";
@@ -14,17 +14,18 @@ function ProjectModal({ project, onClose }: { project?: Project; onClose: () => 
   });
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
 
-  function save() {
+  async function save() {
     if (!f.name.trim()) return;
     const data = { ...f, code: f.code || f.name.split(" ").map((w) => w[0]).join("").slice(0, 3).toUpperCase() };
-    if (project) update("projects", project.id, data); else add("projects", data);
+    const ok = project ? await update("projects", project.id, data) : Boolean(await add("projects", data));
+    if (!ok) return;
     onClose();
   }
 
   return (
     <Modal title={project ? "Edit project" : "New project"} onClose={onClose} footer={
       <>
-        {project && <button className="btn btn-danger" style={{ marginRight: "auto" }} onClick={() => { remove("projects", [project.id]); onClose(); }}>Delete</button>}
+        {project && <button className="btn btn-danger" style={{ marginRight: "auto" }} onClick={async () => { if (confirm(`Delete ${project.name}?`) && await remove("projects", [project.id])) onClose(); }}>Delete</button>}
         <button className="btn" onClick={onClose}>Cancel</button>
         <button className="btn btn-primary" onClick={save} disabled={!f.name.trim()}>Save</button>
       </>
@@ -68,16 +69,10 @@ function ProjectModal({ project, onClose }: { project?: Project; onClose: () => 
 }
 
 export default function ProjectsPage() {
-  const { projects, entries, tasks, clientById, memberById, update } = useStore();
+  const { projects, tasks, clientById, memberById, update, isAdmin } = useStore();
   const [q, setQ] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState<Project | "new" | null>(null);
-
-  const spent = useMemo(() => {
-    const m: Record<string, number> = {};
-    entries.forEach((e) => { if (e.projectId && !e.isBreak) m[e.projectId] = (m[e.projectId] ?? 0) + e.end - e.start; });
-    return m;
-  }, [entries]);
 
   const list = projects.filter((p) => p.archived === showArchived && p.name.toLowerCase().includes(q.toLowerCase()));
 
@@ -86,7 +81,7 @@ export default function ProjectsPage() {
       <div className="page-head">
         <h1>Projects</h1>
         <div className="spacer" />
-        <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={16} /> New project</button>
+        {isAdmin && <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={16} /> New project</button>}
       </div>
       <div className="toolbar" style={{ marginBottom: 16 }}>
         <div className="search"><Search size={16} /><input className="input" placeholder="Search projects" value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -100,7 +95,7 @@ export default function ProjectsPage() {
           <thead><tr><th>Project</th><th>Client</th><th>Team</th><th className="num">Tasks</th><th style={{ width: 220 }}>Budget</th><th className="num">Rate</th><th></th></tr></thead>
           <tbody>
             {list.map((p) => {
-              const used = spent[p.id] ?? 0;
+              const used = p.trackedMin ?? 0; // all-time, from the API
               return (
                 <tr key={p.id}>
                   <td>
@@ -117,11 +112,11 @@ export default function ProjectsPage() {
                     <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>{fmtDuration(used)} of {p.budgetHours} h</div>
                   </td>
                   <td className="num">{p.billable ? `${fmtMoney(p.rate)}/h` : "—"}</td>
-                  <td style={{ whiteSpace: "nowrap" }}>
+                  <td style={{ whiteSpace: "nowrap" }}>{isAdmin && <>
                     <button className="icon-btn" title="Edit" onClick={() => setEditing(p)}><Pencil size={15} /></button>
                     <button className="icon-btn" title={p.archived ? "Restore" : "Archive"} onClick={() => update("projects", p.id, { archived: !p.archived })}>
                       {p.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
-                    </button>
+                    </button></>}
                   </td>
                 </tr>
               );

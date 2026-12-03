@@ -7,6 +7,8 @@ export interface Client {
   email: string;
   currency: string;
   rate: number;
+  trackedMin?: number; // all time, from the API
+  billableAmount?: number;
 }
 
 export interface Project {
@@ -20,6 +22,7 @@ export interface Project {
   budgetHours: number;
   archived: boolean;
   memberIds: string[];
+  trackedMin?: number;
 }
 
 export interface Member {
@@ -31,6 +34,7 @@ export interface Member {
   title: string;
   rate: number;
   active: boolean;
+  status?: "invited" | "active";
 }
 
 export interface Team {
@@ -44,6 +48,8 @@ export interface Tag {
   id: string;
   name: string;
   isWorkType: boolean;
+  trackedMin?: number;
+  taskCount?: number;
 }
 
 export interface Task {
@@ -57,13 +63,19 @@ export interface Task {
   estimateMin: number;
   tagIds: string[];
   description: string;
+  trackedMin?: number;
+}
+
+export interface ActivitySample {
+  start: number; // minutes from local midnight
+  level: number; // 0-100
 }
 
 export interface TimeEntry {
   id: string;
   memberId: string;
-  date: string; // YYYY-MM-DD
-  start: number; // minutes from midnight
+  date: string; // YYYY-MM-DD (local)
+  start: number; // minutes from local midnight
   end: number;
   taskId: string | null;
   description: string;
@@ -72,6 +84,7 @@ export interface TimeEntry {
   billable: boolean;
   isBreak: boolean;
   locked: boolean;
+  activity?: ActivitySample[];
 }
 
 export interface RunningTimer {
@@ -91,4 +104,5 @@ export interface Workspace {
   lockAfterDays: number;
   requireProject: boolean;
   trackActivity: boolean;
+  timezone: string;
 }

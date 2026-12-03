@@ -41,6 +41,10 @@ export default function TimePage() {
     return teams.find((t) => t.id === view.id)?.memberIds ?? [];
   }, [view, currentUserId, teams]);
 
+  // Managers can view the teams they manage; admins can view everyone.
+  const viewableTeams = store.isAdmin ? teams : teams.filter((t) => t.managerId === currentUserId);
+  const viewableMemberIds = new Set(viewableTeams.flatMap((t) => t.memberIds));
+
   const isMine = view.kind === "me" || (view.kind === "member" && view.id === currentUserId);
   const showMember = memberIds.length > 1;
 
@@ -66,32 +70,38 @@ export default function TimePage() {
     view.kind === "member" ? memberById(view.id)?.name ?? "" :
     `${teams.find((t) => t.id === view.id)?.name} team`;
 
-  function toggleTimer() {
+  function goTo(d: string) {
+    setDate(d);
+    setSelected([]);
+    store.ensureEntriesFrom(d);
+  }
+
+  async function toggleTimer() {
     if (timer) {
-      store.stopTimer();
-      toast.show("Timer stopped — entry added");
+      if (await store.stopTimer()) toast.show("Timer stopped");
       setDate(todayISO());
       setView({ kind: "me" });
       return;
     }
     const t = taskById(taskId || null);
-    store.startTimer({
+    const ok = await store.startTimer({
       description: desc || t?.title || "",
       taskId: taskId || null,
       projectId: projectId || t?.projectId || null,
       tagIds: t?.tagIds ?? [],
     });
+    if (ok) { setDesc(""); setTaskId(""); setProjectId(""); }
   }
 
-  function continueEntry(e: TimeEntry) {
-    if (timer) store.stopTimer();
-    store.startTimer({ description: e.description, taskId: e.taskId, projectId: e.projectId, tagIds: e.tagIds });
-    toast.show(`Timer started: ${e.description}`);
+  async function continueEntry(e: TimeEntry) {
+    // starting a timer on the server stops any running one first
+    if (await store.startTimer({ description: e.description, taskId: e.taskId, projectId: e.projectId, tagIds: e.tagIds })) {
+      toast.show(`Timer started: ${e.description}`);
+    }
   }
 
-  function bulk(patch: Partial<TimeEntry>, msg: string) {
-    selected.forEach((id) => store.update("entries", id, patch));
-    toast.show(msg);
+  async function bulk(action: "update" | "addTag" | "setWorkType", extra: { patch?: Partial<TimeEntry>; tag?: string }, msg: string) {
+    if (await store.bulkEntries(selected, action, extra)) toast.show(msg);
   }
 
   return (
@@ -100,12 +110,12 @@ export default function TimePage() {
         <button className={`play ${timer ? "running" : ""}`} onClick={toggleTimer} aria-label={timer ? "Stop timer" : "Start timer"}>
           {timer ? <Square size={18} fill="#fff" /> : <Play size={22} fill="#fff" style={{ marginLeft: 3 }} />}
         </button>
-        <button className="stop" onClick={() => timer && store.stopTimer()} disabled={!timer} aria-label="Stop">
+        <button className="stop" onClick={() => timer && toggleTimer()} disabled={!timer} aria-label="Stop">
           <Square size={16} fill="currentColor" />
         </button>
         <h1>{viewLabel}</h1>
-        <div style={{ width: 1, height: 32, background: "var(--border)" }} />
-        <Dropdown
+        {store.isManager && <div style={{ width: 1, height: 32, background: "var(--border)" }} />}
+        {store.isManager && <Dropdown
           trigger={() => (
             <button className="btn btn-ghost" style={{ fontSize: 20, color: "var(--text-3)", fontWeight: 400, height: 40 }}>
               Select User or Team <ChevronDown size={18} />
@@ -116,26 +126,26 @@ export default function TimePage() {
             <>
               <button className={`dropdown-item ${view.kind === "me" ? "on" : ""}`} onClick={() => { setView({ kind: "me" }); setSelected([]); close(); }}>My Time</button>
               <div className="muted" style={{ fontSize: 11, padding: "8px 10px 2px", textTransform: "uppercase" }}>Teams</div>
-              {teams.map((t) => (
+              {viewableTeams.map((t) => (
                 <button key={t.id} className="dropdown-item" onClick={() => { setView({ kind: "team", id: t.id }); setSelected([]); close(); }}>
                   {t.name} <span className="muted">({t.memberIds.length})</span>
                 </button>
               ))}
               <div className="muted" style={{ fontSize: 11, padding: "8px 10px 2px", textTransform: "uppercase" }}>Members</div>
-              {members.filter((m) => m.id !== currentUserId).map((m) => (
+              {members.filter((m) => m.id !== currentUserId && m.status !== "invited" && (store.isAdmin || viewableMemberIds.has(m.id))).map((m) => (
                 <button key={m.id} className="dropdown-item" onClick={() => { setView({ kind: "member", id: m.id }); setSelected([]); close(); }}>
                   <Avatar member={m} /> {m.name}
                 </button>
               ))}
             </>
           )}
-        </Dropdown>
+        </Dropdown>}
         <div className="spacer" />
         <div className="date-nav">
           <span className="label"><CalendarDays size={20} />{date === todayISO() ? "Today" : fmtDateLong(date)}</span>
-          <button className="icon-btn" onClick={() => { setDate(addDays(date, -1)); setSelected([]); }} aria-label="Previous day"><ChevronLeft size={20} /></button>
-          <button className="icon-btn" onClick={() => { setDate(todayISO()); setSelected([]); }} aria-label="Today" title="Today">●</button>
-          <button className="icon-btn" onClick={() => { setDate(addDays(date, 1)); setSelected([]); }} aria-label="Next day" disabled={date >= todayISO()}><ChevronRight size={20} /></button>
+          <button className="icon-btn" onClick={() => goTo(addDays(date, -1))} aria-label="Previous day"><ChevronLeft size={20} /></button>
+          <button className="icon-btn" onClick={() => goTo(todayISO())} aria-label="Today" title="Today">●</button>
+          <button className="icon-btn" onClick={() => goTo(addDays(date, 1))} aria-label="Next day" disabled={date >= todayISO()}><ChevronRight size={20} /></button>
         </div>
       </div>
 
@@ -214,43 +224,45 @@ export default function TimePage() {
             <div className="toolbar" style={{ marginLeft: 12 }}>
               <Dropdown trigger={() => <button className="btn">Project</button>}>
                 {(close) => projects.filter((p) => !p.archived).map((p) => (
-                  <button key={p.id} className="dropdown-item" onClick={() => { bulk({ projectId: p.id, billable: p.billable }, `Moved to ${p.name}`); close(); }}>
+                  <button key={p.id} className="dropdown-item" onClick={() => { bulk("update", { patch: { projectId: p.id, billable: p.billable } }, `Moved to ${p.name}`); close(); }}>
                     <span className="dot-sm" style={{ background: p.color }} /> {p.name}
                   </button>
                 ))}
               </Dropdown>
               <Dropdown trigger={() => <button className="btn">Tags</button>}>
                 {(close) => tags.filter((t) => !t.isWorkType).map((t) => (
-                  <button key={t.id} className="dropdown-item" onClick={() => {
-                    selEntries.forEach((e) => store.update("entries", e.id, { tagIds: Array.from(new Set([...e.tagIds, t.id])) }));
-                    toast.show(`Tag "${t.name}" added`); close();
-                  }}># {t.name}</button>
+                  <button key={t.id} className="dropdown-item" onClick={() => { bulk("addTag", { tag: t.id }, `Tag "${t.name}" added`); close(); }}># {t.name}</button>
                 ))}
               </Dropdown>
               <Dropdown trigger={() => <button className="btn">Work type</button>}>
                 {(close) => tags.filter((t) => t.isWorkType).map((t) => (
-                  <button key={t.id} className="dropdown-item" onClick={() => {
-                    selEntries.forEach((e) => store.update("entries", e.id, {
-                      tagIds: [...e.tagIds.filter((x) => !tagById(x)?.isWorkType), t.id],
-                    }));
-                    toast.show(`Work type set to ${t.name}`); close();
-                  }}>◆ {t.name}</button>
+                  <button key={t.id} className="dropdown-item" onClick={() => { bulk("setWorkType", { tag: t.id }, `Work type set to ${t.name}`); close(); }}>◆ {t.name}</button>
                 ))}
               </Dropdown>
               <Dropdown trigger={() => <button className="btn">More</button>}>
                 {(close) => (
                   <>
-                    <button className="dropdown-item" onClick={() => { bulk({ billable: true }, "Marked billable"); close(); }}>Mark as billable</button>
-                    <button className="dropdown-item" onClick={() => { bulk({ billable: false }, "Marked non-billable"); close(); }}>Mark as non-billable</button>
-                    <button className="dropdown-item" onClick={() => { bulk({ locked: true }, "Entries locked"); setSelected([]); close(); }}>Lock entries</button>
-                    <button className="dropdown-item" onClick={() => {
-                      selEntries.forEach((e) => { const { id, ...rest } = e; void id; store.add("entries", { ...rest, date: addDays(e.date, 1) }); });
-                      toast.show("Duplicated to next day"); close();
+                    <button className="dropdown-item" onClick={() => { bulk("update", { patch: { billable: true } }, "Marked billable"); close(); }}>Mark as billable</button>
+                    <button className="dropdown-item" onClick={() => { bulk("update", { patch: { billable: false } }, "Marked non-billable"); close(); }}>Mark as non-billable</button>
+                    <button className="dropdown-item" onClick={() => { bulk("update", { patch: { locked: true } }, "Entries locked"); setSelected([]); close(); }}>Lock entries</button>
+                    <button className="dropdown-item" onClick={async () => {
+                      close();
+                      let ok = 0;
+                      for (const e of selEntries) {
+                        const { id, ...rest } = e; void id;
+                        if (await store.add("entries", { ...rest, date: addDays(e.date, 1) })) ok++;
+                      }
+                      if (ok) toast.show(`Duplicated ${ok} ${ok === 1 ? "entry" : "entries"} to the next day`);
                     }}>Duplicate to next day</button>
                   </>
                 )}
               </Dropdown>
-              <button className="btn" onClick={() => { store.remove("entries", selected); toast.show(`${selected.length} deleted`); setSelected([]); }}>
+              <button className="btn" onClick={async () => {
+                const n = selected.length;
+                if (!confirm(`Delete ${n} time ${n === 1 ? "entry" : "entries"}?`)) return;
+                if (await store.remove("entries", selected)) toast.show(`${n} deleted`);
+                setSelected([]);
+              }}>
                 <Trash2 size={16} /> Delete
               </button>
             </div>

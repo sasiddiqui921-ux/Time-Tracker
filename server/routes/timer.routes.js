@@ -29,7 +29,7 @@ router.get("/", async (req, res) => {
 /** Start a timer; any running timer is stopped first. */
 router.post(
   "/start",
-  validate({ body: z.object({ description: z.string().trim().max(500).optional(), task: nullableId, project: nullableId, tags: z.array(objectId).optional() }) }),
+  validate({ body: z.object({ description: z.string().trim().max(500).optional(), task: nullableId, project: nullableId, tags: z.array(objectId).max(50).optional() }) }),
   async (req, res) => {
     const current = await running(req);
     const stopped = current ? await stop(current) : null;
@@ -51,7 +51,7 @@ router.post("/stop", async (req, res) => {
 /** Edit the running timer's details. */
 router.patch(
   "/",
-  validate({ body: z.object({ description: z.string().trim().max(500).optional(), task: nullableId, project: nullableId, tags: z.array(objectId).optional(), billable: z.boolean().optional() }) }),
+  validate({ body: z.object({ description: z.string().trim().max(500).optional(), task: nullableId, project: nullableId, tags: z.array(objectId).max(50).optional(), billable: z.boolean().optional() }) }),
   async (req, res) => {
     const current = await running(req);
     if (!current) throw ApiError.badRequest("No timer is running");

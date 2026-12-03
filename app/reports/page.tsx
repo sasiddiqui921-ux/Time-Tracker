@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import { useStore } from "@/lib/store";
 import type { TimeEntry } from "@/lib/types";
@@ -20,7 +20,7 @@ function rangeOf(r: Range): [string, string] {
 }
 
 export default function ReportsPage() {
-  const { entries, projects, members, clients, tags, projectById, clientById, memberById, taskById, tagById, workspace } = useStore();
+  const { entries, projects, members, clients, tags, projectById, clientById, memberById, taskById, tagById, workspace, ensureEntriesFrom } = useStore();
   const [range, setRange] = useState<Range>("this-week");
   const [group, setGroup] = useState<Group>("project");
   const [memberF, setMemberF] = useState("");
@@ -28,6 +28,7 @@ export default function ReportsPage() {
   const [billableOnly, setBillableOnly] = useState(false);
   const [tab, setTab] = useState<"summary" | "detailed">("summary");
   const [from, to] = rangeOf(range);
+  useEffect(() => ensureEntriesFrom(from), [from, ensureEntriesFrom]);
 
   const rows = useMemo(() => entries.filter((e) =>
     !e.isBreak && e.date >= from && e.date <= to &&
