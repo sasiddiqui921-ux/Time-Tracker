@@ -1,0 +1,22 @@
+import "dotenv/config";
+
+function required(name) {
+  const v = process.env[name];
+  if (!v) {
+    console.error(`\n[config] Missing required environment variable ${name}. Copy .env.example to .env and set it.\n`);
+    process.exit(1);
+  }
+  return v;
+}
+
+export const env = {
+  port: Number(process.env.PORT) || 3000,
+  nodeEnv: process.env.NODE_ENV || "development",
+  mongoUri: required("MONGODB_URI"),
+  jwtSecret: required("JWT_SECRET"),
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN || "7d",
+  // Public URL of the app (used in invite links) followed by any extra origins allowed to call the API.
+  clientUrls: (process.env.CLIENT_URL || `http://localhost:${Number(process.env.PORT) || 3000}`).split(",").map((s) => s.trim()).filter(Boolean),
+};
+
+export const isProd = env.nodeEnv === "production";

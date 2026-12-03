@@ -1,0 +1,38 @@
+{
+  "name": "timetrack",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TimeTrack — time tracking app: Next.js frontend + Express/MongoDB API in one server",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch-path=./server --watch-path=./server.js server.js",
+    "build": "next build",
+    "start": "node server.js --prod",
+    "seed": "node server/seed/seed.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^5.1.0",
+    "express-rate-limit": "^7.4.0",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "lucide-react": "^0.460.0",
+    "mongoose": "^8.8.0",
+    "morgan": "^1.10.0",
+    "next": "^15.5.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.6.0"
+  }
+}
