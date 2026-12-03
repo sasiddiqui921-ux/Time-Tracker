@@ -1,0 +1,32 @@
+import { errorHandler } from "../middleware/error.js";
+
+/**
+ * Runs several GET requests through `router` inside one HTTP request, so the app can load
+ * everything it needs after login in a single round trip instead of one per resource.
+ * Each sub-request inherits the parent's authenticated user (req.user, req.workspaceId, ...)
+ * and goes through the exact same route handlers, validation and permission checks.
+ */
+export function runGet(router, parent, path) {
+  return new Promise((resolve) => {
+    let status = 200;
+    const req = Object.create(parent);
+    req.method = "GET";
+    req.url = path;
+    req.originalUrl = `${parent.baseUrl}${path}`;
+    req.baseUrl = "";
+    req.params = {};
+    req.body = undefined;
+
+    const res = Object.create(parent.res);
+    res.status = (s) => { status = s; return res; };
+    res.json = (body) => { resolve({ status, body }); return res; };
+    res.set = res.header = res.setHeader = res.type = () => res;
+    req.res = res;
+    res.req = req;
+
+    router(req, res, (err) => {
+      if (err) errorHandler(err, req, res, () => {});
+      else resolve({ status: 404, body: { error: { message: `Route GET ${path} not found` } } });
+    });
+  });
+}

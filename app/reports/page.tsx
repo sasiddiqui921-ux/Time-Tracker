@@ -177,7 +177,7 @@ export default function ReportsPage() {
               </div>
             </div>
             <div className="card">
-              <table className="table">
+              <div className="table-scroll"><table className="table">
                 <thead><tr><th>{group}</th><th className="num">Hours</th><th className="num">Billable</th><th className="num">Amount</th><th className="num">%</th></tr></thead>
                 <tbody>
                   {groups.map(([k, g], i) => (
@@ -191,13 +191,13 @@ export default function ReportsPage() {
                   ))}
                   {!groups.length && <tr><td colSpan={5} className="empty">No data</td></tr>}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           </div>
         </>
       ) : (
         <div className="card">
-          <table className="table">
+          <div className="table-scroll"><table className="table">
             <thead><tr><th>Date</th><th>Member</th><th>Description</th><th>Project</th><th className="num">Time</th><th className="num">Duration</th><th className="num">Amount</th></tr></thead>
             <tbody>
               {[...rows].sort((a, b) => b.date.localeCompare(a.date) || b.start - a.start).slice(0, 200).map((e) => {
@@ -215,7 +215,7 @@ export default function ReportsPage() {
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
           {rows.length > 200 && <div className="muted" style={{ padding: 12 }}>Showing first 200 of {rows.length} entries — export CSV for all.</div>}
         </div>
       )}

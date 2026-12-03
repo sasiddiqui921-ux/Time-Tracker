@@ -1,6 +1,7 @@
 /** Converts between API documents and the shapes the pages work with. */
 import type { Client, Member, Project, RunningTimer, Tag, Task, Team, TimeEntry, Workspace } from "./types";
 import { fromISO, toISO } from "./utils";
+import { clock } from "./api";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Doc = Record<string, any>;
@@ -68,7 +69,7 @@ export function toEntry(e: Doc, autoLockBefore: Date | null): TimeEntry {
 }
 
 export const toTimer = (e: Doc): RunningTimer => ({
-  startedAt: new Date(e.start).getTime(),
+  startedAt: clock.toLocal(new Date(e.start).getTime()),
   description: e.description ?? "",
   projectId: idOf(e.project),
   taskId: idOf(e.task),

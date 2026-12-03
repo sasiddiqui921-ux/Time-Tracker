@@ -62,7 +62,7 @@ export default function ClientsPage() {
         <div className="search"><Search size={16} /><input className="input" placeholder="Search clients" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       </div>
       <div className="card">
-        <table className="table">
+        <div className="table-scroll"><table className="table">
           <thead><tr><th>Client</th><th>Projects</th><th>Currency</th><th className="num">Rate</th><th className="num">Tracked (all time)</th><th className="num">Billable amount</th><th></th></tr></thead>
           <tbody>
             {list.map((c) => {
@@ -90,7 +90,7 @@ export default function ClientsPage() {
               );
             })}
           </tbody>
-        </table>
+        </table></div>
         {!list.length && <div className="empty">No clients</div>}
       </div>
       {editing && <ClientModal client={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}

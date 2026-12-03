@@ -112,7 +112,7 @@ export default function ActivityPage() {
           </div>
         </div>
         <div className="card-pad">
-          <div className="heat" style={{ gridTemplateColumns: "180px repeat(7, 1fr)" }}>
+          <div className="heat-scroll"><div className="heat" style={{ gridTemplateColumns: "minmax(120px, 180px) repeat(7, minmax(44px, 1fr))" }}>
             <div />
             {week.map((d) => <div key={d} className="muted" style={{ fontSize: 12, textAlign: "center", height: "auto" }}>{fmtWeekday(d)}</div>)}
             {heat.map(({ m, vals }) => (
@@ -126,7 +126,7 @@ export default function ActivityPage() {
                 ))}
               </Fragment>
             ))}
-          </div>
+          </div></div>
         </div>
       </div>
     </>

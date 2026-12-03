@@ -4,7 +4,8 @@ import "dotenv/config";
 export const missingEnv = [];
 
 function required(name) {
-  const v = process.env[name];
+  // Tolerate values pasted into a host dashboard with surrounding quotes or spaces.
+  const v = process.env[name]?.trim().replace(/^(["'])(.*)\1$/, "$2").trim();
   if (!v) missingEnv.push(name);
   return v ?? "";
 }

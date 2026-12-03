@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { Play, CalendarClock } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { addDays, fmtDateShort, fmtDuration, fmtWeekday, startOfWeek, todayISO } from "@/lib/utils";
+import { addDays, fmtDateShort, fromISO, fmtDuration, fmtWeekday, startOfWeek, todayISO } from "@/lib/utils";
 import { StackedBars } from "@/components/charts";
 import { Progress, StatusBadge, Tile, useToast } from "@/components/ui";
 
@@ -58,7 +58,7 @@ export default function MyWorkPage() {
         <Tile label="Open tasks" value={openTasks.length} sub={`${myTasks.filter((t) => t.status === "Done").length} done`} />
       </div>
 
-      <div className="grid" style={{ gridTemplateColumns: "minmax(0, 3fr) minmax(0, 2fr)", marginBottom: 16 }}>
+      <div className="grid grid-split" style={{ marginBottom: 16 }}>
         <div className="card">
           <div className="card-head"><h2>Hours this week by project</h2></div>
           <div className="card-pad">
@@ -67,8 +67,8 @@ export default function MyWorkPage() {
         </div>
         <div className="card">
           <div className="card-head"><h2>Upcoming deadlines</h2><CalendarClock size={18} className="muted" /></div>
-          {openTasks.sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 5).map((t) => {
-            const daysLeft = Math.round((new Date(t.dueDate).getTime() - new Date(today).getTime()) / 86400000);
+          {openTasks.filter((t) => t.dueDate).sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 5).map((t) => {
+            const daysLeft = Math.round((fromISO(t.dueDate).getTime() - fromISO(today).getTime()) / 86400000);
             return (
               <div key={t.id} className="list-row">
                 <span className="dot-sm" style={{ background: projectById(t.projectId)?.color }} />
@@ -79,7 +79,7 @@ export default function MyWorkPage() {
               </div>
             );
           })}
-          {!openTasks.length && <div className="empty">Nothing due 🎉</div>}
+          {!openTasks.some((t) => t.dueDate) && <div className="empty">Nothing due 🎉</div>}
         </div>
       </div>
 
@@ -88,7 +88,7 @@ export default function MyWorkPage() {
           <h2>My tasks</h2>
           <Link href="/tasks" className="btn btn-outline btn-sm">All tasks</Link>
         </div>
-        <table className="table">
+        <div className="table-scroll"><table className="table">
           <thead>
             <tr><th>Task</th><th>Project</th><th>Status</th><th>Due</th><th style={{ width: 200 }}>Progress</th><th className="num">Tracked</th><th></th></tr>
           </thead>
@@ -116,7 +116,7 @@ export default function MyWorkPage() {
               );
             })}
           </tbody>
-        </table>
+        </table></div>
       </div>
       {toast.node}
     </>

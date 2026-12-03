@@ -24,7 +24,7 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.methods.setPassword = async function setPassword(plain) {
-  this.passwordHash = await bcrypt.hash(plain, 12);
+  this.passwordHash = await bcrypt.hash(plain, 10);
 };
 
 userSchema.methods.checkPassword = function checkPassword(plain) {

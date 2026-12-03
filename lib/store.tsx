@@ -29,7 +29,8 @@ export interface LiveSession {
   data: Data;
 }
 
-type Status = "loading" | "anon" | "ready";
+/** offline = logged in, but the server couldn't be reached to load data (the session is kept). */
+type Status = "loading" | "anon" | "ready" | "offline";
 
 interface Store extends Data {
   status: Status;
@@ -43,6 +44,8 @@ interface Store extends Data {
   register: (workspaceName: string, name: string, email: string, password: string) => Promise<string | null>;
   acceptInvite: (token: string, password: string, name?: string) => Promise<string | null>;
   logout: () => void;
+  /** Try loading again after status "offline". */
+  retry: () => void;
   // data
   add: <K extends Collection>(key: K, item: any) => Promise<any | null>;
   update: <K extends Collection>(key: K, id: string, patch: any) => Promise<boolean>;
@@ -81,6 +84,19 @@ const emptyData = (): Data => ({
 
 const Ctx = createContext<Store | null>(null);
 
+/** Everything loaded right after login, in one request. */
+const BOOT_KEYS = ["members", "teams", "clients", "projects", "tags", "tasks", "entries"] as const;
+
+/** Last loaded data, so returning visits render instantly while fresh data loads. Cleared on logout. */
+const CACHE_KEY = "timetrack-cache";
+const snapshotCache = {
+  get: (): { token: string | null; from: string; snap: any } | null => {
+    try { return JSON.parse(localStorage.getItem(CACHE_KEY) ?? "null"); } catch { return null; }
+  },
+  set: (v: unknown) => { try { localStorage.setItem(CACHE_KEY, JSON.stringify(v)); } catch { /* storage full: skip */ } },
+  clear: () => { try { localStorage.removeItem(CACHE_KEY); } catch { /* ignore */ } },
+};
+
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<Status>("loading");
   const [me, setMe] = useState<Member | null>(null);
@@ -88,6 +104,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [entriesFrom, setEntriesFrom] = useState(addDays(todayISO(), -INITIAL_DAYS));
   const [notice, setNotice] = useState<string | null>(null);
   const meRef = useRef<Member | null>(null);
+  /** Bumped on every entries load and timer change; a load whose number is no longer current is stale and ignored. */
+  const entriesSeq = useRef(0);
   const fromRef = useRef(entriesFrom);
   const wsRef = useRef<Workspace>(data.workspace);
   meRef.current = me;
@@ -108,6 +126,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } catch (err: any) {
       if (err?.status === 401 && tokenStore.get()) {
         tokenStore.clear();
+        snapshotCache.clear();
         setStatus("anon");
       }
       setNotice(err?.message ?? "Something went wrong");
@@ -116,78 +135,120 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // ---------- loaders ----------
-  const loadEntries = useCallback(async (from: string) => {
+  // Each source = the API path to read + how to put its response into state. They can be fetched one
+  // at a time (refresh) or many together in one round trip through POST /api/batch (login, page load).
+  type Key = Collection | "workspace";
+  const applyEntries = useCallback((res: any, d: Data): Data => {
     const isAdmin = meRef.current && ["Owner", "Admin"].includes(meRef.current.role);
     const days = wsRef.current.lockAfterDays;
     const lockBefore = !isAdmin && days > 0 ? new Date(Date.now() - days * 86400000) : null;
-    const res = await api("GET", `/time-entries?member=all&from=${from}&to=${addDays(todayISO(), 1)}`);
     const all: any[] = res.entries;
     const running = all.filter((e) => !e.end);
     const myId = meRef.current?.id;
-    setData((d) => ({
+    const mine = running.find((e) => (e.member?.id ?? e.member) === myId);
+    return {
       ...d,
       entries: all.filter((e) => e.end).map((e) => M.toEntry(e, lockBefore)),
       liveTimers: Object.fromEntries(running.map((e) => [M.toEntry(e, null).memberId, M.toTimer(e)])),
-      timer: running.find((e) => (e.member?.id ?? e.member) === myId) ? M.toTimer(running.find((e) => (e.member?.id ?? e.member) === myId)) : null,
-    }));
+      timer: mine ? M.toTimer(mine) : null,
+    };
   }, []);
 
-  const loaders = useMemo(() => ({
-    workspace: async () => {
-      const { workspace } = await api("GET", "/workspace");
-      setData((d) => ({ ...d, workspace: M.toWorkspace(workspace) }));
-    },
-    members: async () => {
-      const { members } = await api("GET", "/members");
-      setData((d) => ({ ...d, members: members.map(M.toMember) }));
-    },
-    teams: async () => {
-      const { teams } = await api("GET", "/teams");
-      setData((d) => ({ ...d, teams: teams.map(M.toTeam) }));
-    },
-    clients: async () => {
-      const { clients } = await api("GET", "/clients");
-      setData((d) => ({ ...d, clients: clients.map(M.toClient) }));
-    },
-    projects: async () => {
-      const { projects } = await api("GET", "/projects?archived=all");
-      setData((d) => ({ ...d, projects: projects.map(M.toProject) }));
-    },
-    tags: async () => {
-      const { tags } = await api("GET", "/tags");
-      setData((d) => ({ ...d, tags: tags.map(M.toTag) }));
-    },
-    tasks: async () => {
-      const { tasks } = await api("GET", "/tasks");
-      setData((d) => ({ ...d, tasks: tasks.map(M.toTask) }));
-    },
-    entries: () => loadEntries(fromRef.current),
-    timer: () => loadEntries(fromRef.current),
-  }), [loadEntries]);
+  const sources = useMemo(() => {
+    const s: Record<Key, { path: (from: string) => string; apply: (res: any, d: Data) => Data }> = {
+      workspace: { path: () => "/workspace", apply: (r, d) => ({ ...d, workspace: M.toWorkspace(r.workspace) }) },
+      members: { path: () => "/members", apply: (r, d) => ({ ...d, members: r.members.map(M.toMember) }) },
+      teams: { path: () => "/teams", apply: (r, d) => ({ ...d, teams: r.teams.map(M.toTeam) }) },
+      clients: { path: () => "/clients", apply: (r, d) => ({ ...d, clients: r.clients.map(M.toClient) }) },
+      projects: { path: () => "/projects?archived=all", apply: (r, d) => ({ ...d, projects: r.projects.map(M.toProject) }) },
+      tags: { path: () => "/tags", apply: (r, d) => ({ ...d, tags: r.tags.map(M.toTag) }) },
+      tasks: { path: () => "/tasks", apply: (r, d) => ({ ...d, tasks: r.tasks.map(M.toTask) }) },
+      entries: { path: (from) => `/time-entries?member=all&from=${from}&to=${addDays(todayISO(), 1)}`, apply: applyEntries },
+    };
+    return s;
+  }, [applyEntries]);
+
+  const loadEntries = useCallback(async (from: string) => {
+    const seq = ++entriesSeq.current;
+    const res = await api("GET", sources.entries.path(from));
+    if (seq === entriesSeq.current) setData((d) => sources.entries.apply(res, d));
+  }, [sources]);
+
+  /** Fetches several sources in one request and applies them in one state update. */
+  const loadMany = useCallback(async (keys: Key[]) => {
+    if (keys.length === 1 && keys[0] === "entries") return loadEntries(fromRef.current);
+    if (keys.length === 1) {
+      const res = await api("GET", sources[keys[0]].path(fromRef.current));
+      setData((d) => sources[keys[0]].apply(res, d));
+      return;
+    }
+    const seq = keys.includes("entries") ? ++entriesSeq.current : 0;
+    const paths = keys.map((k) => sources[k].path(fromRef.current));
+    const { results } = await api("POST", "/batch", { paths });
+    setData((d) => keys.reduce((acc, k, i) => {
+      if (results[paths[i]]?.error) return acc;
+      if (k === "entries" && seq !== entriesSeq.current) return acc; // a newer change already happened
+      return sources[k].apply(results[paths[i]], acc);
+    }, d));
+  }, [sources, loadEntries]);
 
   const refresh = useCallback(async (...keys: (Collection | "timer" | "workspace")[]) => {
-    const unique = [...new Set(keys.map((k) => (k === "timer" ? "entries" : k)))] as (keyof typeof loaders)[];
-    await attempt(() => Promise.all(unique.map((k) => loaders[k]())));
-  }, [attempt, loaders]);
+    const unique = [...new Set(keys.map((k) => (k === "timer" ? "entries" : k)))] as Key[];
+    await attempt(() => loadMany(unique));
+  }, [attempt, loadMany]);
+
+  /** Applies a full /batch response (fresh from the server or from the local cache). */
+  const applySnapshot = useCallback((snap: { user: any; workspace: any; results: Record<string, any> }) => {
+    const member = M.toMember(snap.user);
+    meRef.current = member;
+    wsRef.current = M.toWorkspace(snap.workspace);
+    let next: Data = { ...emptyData(), workspace: wsRef.current };
+    for (const k of BOOT_KEYS) {
+      const body = snap.results[sources[k].path(fromRef.current)];
+      if (body && !body.error) next = sources[k].apply(body, next);
+    }
+    setMe(member);
+    setData(next);
+  }, [sources]);
 
   const bootstrap = useCallback(async () => {
-    try {
-      const { user, workspace } = await api("GET", "/auth/me");
-      const member = M.toMember(user);
-      meRef.current = member;
-      wsRef.current = M.toWorkspace(workspace);
-      setMe(member);
-      setData((d) => ({ ...d, workspace: wsRef.current }));
-      await Promise.all([
-        loaders.members(), loaders.teams(), loaders.clients(), loaders.projects(), loaders.tags(), loaders.tasks(),
-        loadEntries(fromRef.current),
-      ]);
-      setStatus("ready");
-    } catch {
-      tokenStore.clear();
-      setStatus("anon");
+    // Show the last loaded data immediately, then replace it with fresh data.
+    const cached = snapshotCache.get();
+    if (cached && cached.from === fromRef.current && cached.token === tokenStore.get()) {
+      try {
+        applySnapshot(cached.snap);
+        setStatus("ready");
+      } catch {
+        snapshotCache.clear();
+      }
     }
-  }, [loaders, loadEntries]);
+    const paths = BOOT_KEYS.map((k) => sources[k].path(fromRef.current));
+    // A few quick retries ride out network blips and slow server cold starts.
+    for (let attemptNo = 0; ; attemptNo++) {
+      try {
+        const snap = await api("POST", "/batch", { paths });
+        applySnapshot(snap);
+        setStatus("ready");
+        snapshotCache.set({ token: tokenStore.get(), from: fromRef.current, snap });
+        return;
+      } catch (err: any) {
+        // Sign out only when the server rejects the session itself.
+        if (err?.status === 401 || err?.status === 403) {
+          tokenStore.clear();
+          snapshotCache.clear();
+          setStatus("anon");
+          return;
+        }
+        if (attemptNo < 2) {
+          await new Promise((r) => setTimeout(r, 800 * (attemptNo + 1)));
+          continue;
+        }
+        if (cached) setNotice("Couldn't refresh data. Showing what was loaded last time.");
+        else setStatus("offline");
+        return;
+      }
+    }
+  }, [sources, applySnapshot]);
 
   useEffect(() => {
     if (tokenStore.get()) bootstrap();
@@ -221,6 +282,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     startSession("/auth/accept-invite", { token, password, ...(name ? { name } : {}) }), [startSession]);
   const logout = useCallback(() => {
     tokenStore.clear();
+    snapshotCache.clear();
     setMe(null);
     setData(emptyData());
     setStatus("anon");
@@ -288,20 +350,56 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return res?.inviteUrl ?? null;
   }, [attempt]);
 
+  /** Puts a just-finished entry from the server into the list right away (replacing any older copy). */
+  const withEntry = (d: Data, e: any): Data => {
+    const entry = M.toEntry(e, null);
+    return { ...d, entries: [...d.entries.filter((x) => x.id !== entry.id), entry] };
+  };
+  const withoutMyLive = (d: Data): Data => {
+    const live = { ...d.liveTimers };
+    if (meRef.current) delete live[meRef.current.id];
+    return { ...d, liveTimers: live };
+  };
+
   const startTimer = useCallback(async (t: Omit<RunningTimer, "startedAt">) => {
+    // Show the timer at 0:00:00 immediately; the server's reply then fixes the exact start.
+    entriesSeq.current++;
+    setData((d) => ({ ...d, timer: { ...t, startedAt: Date.now() } }));
     const res = await attempt(() => api("POST", "/timer/start", {
       description: t.description || undefined, task: t.taskId, project: t.projectId, ...(t.tagIds.length ? { tags: t.tagIds } : {}),
     }));
-    await refresh("entries");
-    return res !== null;
+    entriesSeq.current++;
+    if (!res) {
+      await refresh("entries");
+      return false;
+    }
+    const timer = M.toTimer(res.timer);
+    setData((d) => {
+      let next: Data = { ...d, timer, liveTimers: meRef.current ? { ...d.liveTimers, [meRef.current.id]: timer } : d.liveTimers };
+      if (res.stopped) next = withEntry(next, res.stopped); // a timer that was already running got stopped
+      return next;
+    });
+    refresh("tasks");
+    return true;
   }, [attempt, refresh]);
 
   const stopTimer = useCallback(async () => {
+    entriesSeq.current++;
+    const before = data.timer;
+    setData((d) => withoutMyLive({ ...d, timer: null }));
     const res = await attempt(() => api("POST", "/timer/stop"));
-    await refresh("entries", "tasks");
-    if (res?.discarded) setNotice("Timer ran for less than a minute, so it wasn't saved");
-    return res !== null;
-  }, [attempt, refresh]);
+    entriesSeq.current++;
+    if (!res) {
+      // e.g. the timer was already stopped on another device: show the real state
+      if (!before) return false;
+      await refresh("entries");
+      return false;
+    }
+    if (res.entry) setData((d) => withEntry(d, res.entry));
+    else if (res.discarded) setNotice("Timer stopped after less than 5 seconds, so it wasn't saved");
+    refresh("tasks", "projects");
+    return true;
+  }, [attempt, refresh, data.timer]);
 
   const ensureEntriesFrom = useCallback((date: string) => {
     if (date >= fromRef.current) return;
@@ -321,7 +419,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       isAdmin,
       isManager: isAdmin || me?.role === "Manager",
       entriesFrom,
-      login, register, acceptInvite, logout,
+      login, register, acceptInvite, logout, retry: () => { setStatus("loading"); bootstrap(); },
       add, update, remove, bulkEntries, setWorkspace, updateProfile, resendInvite, startTimer, stopTimer,
       ensureEntriesFrom, refresh, notice, notify,
       projectById: (id) => data.projects.find((p) => p.id === id),
@@ -330,7 +428,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       taskById: (id) => data.tasks.find((t) => t.id === id),
       tagById: (id) => data.tags.find((t) => t.id === id),
     } as Store;
-  }, [data, status, me, entriesFrom, login, register, acceptInvite, logout, add, update, remove, bulkEntries,
+  }, [data, status, me, entriesFrom, bootstrap, login, register, acceptInvite, logout, add, update, remove, bulkEntries,
     setWorkspace, updateProfile, resendInvite, startTimer, stopTimer, ensureEntriesFrom, refresh, notice, notify]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

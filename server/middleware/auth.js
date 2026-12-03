@@ -18,10 +18,13 @@ export async function requireAuth(req, _res, next) {
   } catch {
     throw ApiError.unauthorized("Invalid or expired token");
   }
-  const user = await User.findById(payload.sub);
+  // Look up the user and their workspace at the same time (the token carries both ids).
+  const [user, workspace] = await Promise.all([
+    User.findById(payload.sub),
+    payload.ws ? Workspace.findById(payload.ws) : null,
+  ]);
   if (!user || !user.active || user.status !== "active") throw ApiError.unauthorized("Account is not active");
-  const workspace = await Workspace.findById(user.workspace);
-  if (!workspace) throw ApiError.unauthorized("Workspace no longer exists");
+  if (!workspace || !workspace._id.equals(user.workspace)) throw ApiError.unauthorized("Workspace no longer exists");
   req.user = user;
   req.workspace = workspace;
   req.workspaceId = workspace._id;

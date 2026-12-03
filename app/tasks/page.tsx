@@ -68,14 +68,14 @@ export default function TasksPage() {
 
       {mode === "list" ? (
         <div className="card">
-          <table className="table">
+          <div className="table-scroll"><table className="table">
             <thead>
               <tr><th>Task</th><th>Project</th><th>Assignee</th><th>Status</th><th>Due</th><th style={{ width: 170 }}>Estimate</th><th></th></tr>
             </thead>
             <tbody>
               {filtered.map((t) => {
                 const p = projectById(t.projectId);
-                const overdue = t.status !== "Done" && t.dueDate < todayISO();
+                const overdue = !!t.dueDate && t.status !== "Done" && t.dueDate < todayISO();
                 return (
                   <tr key={t.id} style={{ cursor: "pointer" }} onClick={() => setEditing(t)}>
                     <td>
@@ -102,7 +102,7 @@ export default function TasksPage() {
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
           {!filtered.length && <div className="empty">No tasks match your filters</div>}
         </div>
       ) : (

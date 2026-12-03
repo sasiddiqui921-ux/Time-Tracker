@@ -9,7 +9,7 @@ import Sidebar from "./Sidebar";
 const PUBLIC = ["/login", "/register", "/accept-invite"];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
-  const { status, notice } = useStore();
+  const { status, notice, retry, logout } = useStore();
   const path = usePathname() ?? "";
   const router = useRouter();
   const isPublic = PUBLIC.some((p) => path.startsWith(p));
@@ -25,6 +25,20 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   const toast = notice ? <div className="toast" role="status">{notice}</div> : null;
 
+  if (status === "offline") {
+    return (
+      <div className="auth-wrap">
+        <div className="auth-card" style={{ textAlign: "center" }}>
+          <h1>Can't reach the server</h1>
+          <p className="subtle">Check your internet connection and try again. You're still signed in.</p>
+          <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 18 }}>
+            <button className="btn btn-primary" onClick={retry}>Retry</button>
+            <button className="btn btn-outline" onClick={logout}>Log out</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (status === "loading" || (status === "anon" && !isPublic) || (status === "ready" && isPublic)) {
     return <div className="empty" style={{ paddingTop: 120 }}>Loading…</div>;
   }

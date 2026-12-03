@@ -103,7 +103,7 @@ export default function MembersPage() {
         </select>
       </div>
       <div className="card">
-        <table className="table">
+        <div className="table-scroll"><table className="table">
           <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Teams</th><th className="num">Rate</th><th>Status</th><th></th></tr></thead>
           <tbody>
             {list.map((m) => (
@@ -138,7 +138,7 @@ export default function MembersPage() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         {!list.length && <div className="empty">No members found</div>}
       </div>
       {editing && <MemberModal member={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}

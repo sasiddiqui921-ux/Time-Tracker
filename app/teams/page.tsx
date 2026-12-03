@@ -33,7 +33,7 @@ function TeamModal({ team, onClose }: { team?: Team; onClose: () => void }) {
           </select>
         </Field>
         <Field label="Members" full>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+          <div className="check-grid">
             {members.map((m) => (
               <label key={m.id} className="checkbox">
                 <input type="checkbox" checked={f.memberIds.includes(m.id)}

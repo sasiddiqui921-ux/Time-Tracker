@@ -60,8 +60,9 @@ router.post("/login", authLimiter, validate({ body: z.object({ email, password: 
   if (!ok) throw ApiError.unauthorized("Invalid email or password");
   if (!user.active || user.status !== "active") throw ApiError.forbidden("This account is deactivated");
   user.lastLoginAt = new Date();
-  await user.save();
-  const workspace = await Workspace.findById(user.workspace);
+  // Hashes made with the older, slower cost (12) are upgraded so later logins are faster.
+  if (!user.passwordHash.startsWith("$2b$10$") && !user.passwordHash.startsWith("$2a$10$")) await user.setPassword(req.body.password);
+  const [, workspace] = await Promise.all([user.save(), Workspace.findById(user.workspace)]);
   res.json(session(user, workspace));
 });
 

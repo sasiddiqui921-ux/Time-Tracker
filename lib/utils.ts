@@ -72,6 +72,7 @@ export function fmtDateLong(iso: string) {
 }
 
 export function fmtDateShort(iso: string) {
+  if (!iso) return "—";
   return fromISO(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 

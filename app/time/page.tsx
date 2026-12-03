@@ -31,6 +31,7 @@ export default function TimePage() {
 
   useEffect(() => {
     if (!timer) return;
+    setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, [timer]);
@@ -58,7 +59,7 @@ export default function TimePage() {
   const total = dayEntries.filter((e) => !e.isBreak).reduce((s, e) => s + e.end - e.start, 0);
   const brk = dayEntries.filter((e) => e.isBreak).reduce((s, e) => s + e.end - e.start, 0);
   const billable = dayEntries.filter((e) => e.billable && !e.isBreak).reduce((s, e) => s + e.end - e.start, 0);
-  const timerSec = timer ? (now - timer.startedAt) / 1000 : 0;
+  const timerSec = timer ? Math.max(0, (now - timer.startedAt) / 1000) : 0;
 
   const selectable = dayEntries.filter((e) => !e.locked && isMine);
   const selEntries = dayEntries.filter((e) => selected.includes(e.id));

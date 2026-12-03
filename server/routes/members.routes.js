@@ -5,7 +5,7 @@ import { User, Team, Project, Task, TimeEntry } from "../models/index.js";
 import { isAdmin, requireRole, roleRank } from "../middleware/auth.js";
 import { validate, hexColor } from "../middleware/validate.js";
 import { ApiError } from "../utils/ApiError.js";
-import { env } from "../config/env.js";
+import { publicUrl } from "../utils/publicUrl.js";
 
 const router = Router();
 const PALETTE = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
@@ -15,7 +15,7 @@ function newInvite() {
   const token = crypto.randomBytes(32).toString("hex");
   return { token, hash: crypto.createHash("sha256").update(token).digest("hex"), expires: new Date(Date.now() + INVITE_TTL_MS) };
 }
-const inviteUrl = (token) => `${env.clientUrls[0]}/accept-invite?token=${token}`;
+const inviteUrl = (req, token) => `${publicUrl(req)}/accept-invite?token=${token}`;
 
 /** Hide cost rates from non-admins. */
 function present(user, viewer) {
@@ -74,7 +74,7 @@ router.post(
       inviteExpires: inv.expires,
     });
     // No email service yet: return the link so the admin can share it.
-    res.status(201).json({ member: present(member, req.user), inviteUrl: inviteUrl(inv.token), inviteExpires: inv.expires });
+    res.status(201).json({ member: present(member, req.user), inviteUrl: inviteUrl(req, inv.token), inviteExpires: inv.expires });
   },
 );
 
@@ -85,7 +85,7 @@ router.post("/:id/resend-invite", requireRole("Admin"), async (req, res) => {
   member.inviteTokenHash = inv.hash;
   member.inviteExpires = inv.expires;
   await member.save();
-  res.json({ inviteUrl: inviteUrl(inv.token), inviteExpires: inv.expires });
+  res.json({ inviteUrl: inviteUrl(req, inv.token), inviteExpires: inv.expires });
 });
 
 router.patch(

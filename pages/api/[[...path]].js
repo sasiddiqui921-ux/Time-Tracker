@@ -7,6 +7,7 @@ import express from "express";
 import { createApiRouter } from "../../server/app.js";
 import { connectDB } from "../../server/config/db.js";
 import { missingEnv } from "../../server/config/env.js";
+import { explainDbError } from "../../server/config/dbError.js";
 
 // Express parses the body itself; tell Next.js not to, and not to warn about Express answering.
 export const config = { api: { bodyParser: false, externalResolver: true } };
@@ -32,8 +33,8 @@ export default async function handler(req, res) {
   try {
     await connectDB();
   } catch (err) {
-    console.error("[db] Connection failed:", err.message);
-    res.status(503).json({ error: { message: "Can't reach the database. Check MONGODB_URI and MongoDB Atlas Network Access." } });
+    console.error("[db] Connection failed:", err.name, err.message);
+    res.status(503).json({ error: { message: explainDbError(err) } });
     return;
   }
   await new Promise((resolve) => {

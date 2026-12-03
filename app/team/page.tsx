@@ -62,7 +62,7 @@ export default function TeamPage() {
       </div>
 
       <div className="card">
-        <table className="table">
+        <div className="table-scroll"><table className="table">
           <thead>
             <tr><th>Member</th><th>Status</th><th>Current / last activity</th><th>This week</th><th className="num">Today</th><th className="num">Week</th></tr>
           </thead>
@@ -111,7 +111,7 @@ export default function TeamPage() {
               );
             })}
           </tbody>
-        </table>
+        </table></div>
       </div>
       <p className="muted" style={{ marginTop: 12, fontSize: 13 }}>
         Need to edit membership? Go to <Link href="/members" className="task-key">Members</Link> or <Link href="/teams" className="task-key">Teams</Link>.

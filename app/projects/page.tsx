@@ -91,7 +91,7 @@ export default function ProjectsPage() {
         </div>
       </div>
       <div className="card">
-        <table className="table">
+        <div className="table-scroll"><table className="table">
           <thead><tr><th>Project</th><th>Client</th><th>Team</th><th className="num">Tasks</th><th style={{ width: 220 }}>Budget</th><th className="num">Rate</th><th></th></tr></thead>
           <tbody>
             {list.map((p) => {
@@ -122,7 +122,7 @@ export default function ProjectsPage() {
               );
             })}
           </tbody>
-        </table>
+        </table></div>
         {!list.length && <div className="empty">No projects</div>}
       </div>
       {editing && <ProjectModal project={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}

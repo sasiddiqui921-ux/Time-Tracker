@@ -29,7 +29,7 @@ export default function TagsPage() {
           <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>{wt ? <Briefcase size={16} /> : <TagIcon size={16} />}{wt ? "Work types" : "Tags"}</h2>
           <span className="muted" style={{ fontSize: 12 }}>{wt ? "One per entry, used for billing & reports" : "Any number per entry"}</span>
         </div>
-        <table className="table">
+        <div className="table-scroll"><table className="table">
           <thead><tr><th>Name</th><th className="num">Tasks</th><th className="num">Tracked</th><th></th></tr></thead>
           <tbody>
             {list.map((t) => (
@@ -51,7 +51,7 @@ export default function TagsPage() {
             ))}
             {!list.length && <tr><td colSpan={4} className="empty">None yet</td></tr>}
           </tbody>
-        </table>
+        </table></div>
       </div>
     );
   };

@@ -9,10 +9,13 @@ const router = Router();
 
 const running = (req) => TimeEntry.findOne({ workspace: req.workspaceId, member: req.user._id, end: null });
 
+/** Timers stopped within this many ms are treated as accidental clicks and not saved. */
+export const MIN_TIMER_MS = 5000;
+
 async function stop(entry) {
   entry.end = new Date();
-  if (entry.end - entry.start < 60000) {
-    await entry.deleteOne(); // discard accidental timers shorter than one minute
+  if (entry.end - entry.start < MIN_TIMER_MS) {
+    await entry.deleteOne();
     return null;
   }
   await entry.save();
