@@ -1,3 +1,4 @@
+import querystring from "node:querystring";
 import { errorHandler } from "../middleware/error.js";
 
 /**
@@ -16,6 +17,10 @@ export function runGet(router, parent, path) {
     req.baseUrl = "";
     req.params = {};
     req.body = undefined;
+    // Each sub-request needs its own query. Without this it would inherit the parent's – and when the
+    // API runs inside Next.js, Next sets req.query on the parent itself, which would hide ?from=&to=&member=.
+    const qs = path.includes("?") ? path.slice(path.indexOf("?") + 1) : "";
+    Object.defineProperty(req, "query", { value: { ...querystring.parse(qs) }, writable: true, configurable: true, enumerable: true });
 
     const res = Object.create(parent.res);
     res.status = (s) => { status = s; return res; };

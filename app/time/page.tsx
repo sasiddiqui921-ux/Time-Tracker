@@ -316,7 +316,7 @@ export default function TimePage() {
                 )}
               </span>
               {wt && <span className="chip">{wt.name}</span>}
-              {!e.isBreak && <span style={{ width: 150 }}>{p ? <span className="proj"><span className="dot" style={{ background: p.color }} />{p.name}</span> : <span className="muted">No project</span>}</span>}
+              {!e.isBreak && <span style={{ width: 170, flexShrink: 0, minWidth: 0 }}>{p ? <span className="proj" style={{ maxWidth: "100%" }} title={p.name}><span className="dot" style={{ background: p.color }} /><span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</span></span> : <span className="muted">No project</span>}</span>}
               <span style={{ width: 20, display: "grid", placeItems: "center" }} title={e.locked ? "Locked" : e.billable ? "Billable" : "Non-billable"}>
                 {e.locked ? <Lock size={15} /> : e.billable ? <DollarSign size={16} /> : null}
               </span>

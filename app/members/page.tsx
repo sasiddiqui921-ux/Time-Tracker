@@ -91,7 +91,7 @@ export default function MembersPage() {
     <>
       <div className="page-head">
         <h1>Members</h1>
-        <span className="subtle">{members.filter((m) => m.active).length} active · {members.length} total</span>
+        <span className="subtle">{members.filter((m) => m.active && m.status !== "invited").length} active · {members.filter((m) => m.status === "invited").length} invited · {members.length} total</span>
         <div className="spacer" />
         <button className="btn btn-primary" onClick={() => setEditing("new")}><UserPlus size={16} /> Invite member</button>
       </div>
